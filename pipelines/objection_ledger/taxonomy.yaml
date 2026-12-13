@@ -1,0 +1,50 @@
+# Controlled vocabularies. The theme/stakeholder/outcome gates reject anything not listed here.
+themes:
+  farmland_efu: Loss of farmland / EFU zoning / Goal 3 exception / agricultural viability
+  wildfire: Wildfire risk, defensible space, firefighting capacity
+  battery_safety: BESS fire, chemical release, battery materials
+  water: Water use, irrigation, wells, drought, drainage
+  wildlife_habitat: Wildlife, habitat, migration, juniper groves, biscuit scablands
+  scenic_visual: Visual impact, dark skies, screening, landscape character
+  property_values_costs: Property values, taxes, insurance, energy bills
+  scale_location: Project size, siting location, "wrong place", enclosure of neighbours ("donut hole")
+  siting_process: Fairness/transparency of the siting process, agency participation, state pre-emption of local control
+  community_benefit: Community investment fund, local benefit sharing, who decides
+  jobs_economy: Jobs, apprenticeships, tax base, landowner income
+  traffic_infrastructure: Roads, construction traffic, road use agreements
+  public_safety_services: Law enforcement, emergency services, worker housing
+  tribal_cultural: Tribal coordination, first foods, cultural resources
+  noise_heat_light: Noise, heat island, glare, light
+  decommissioning: Retirement, financial assurance, restoration
+  setbacks_neighbors: Setbacks from neighbouring farms and homes
+  other: Anything that clearly fits nowhere else (use sparingly)
+
+stakeholder_types:
+  # Named attribution (attributed_to) is only allowed for types marked `public: true`.
+  resident: {public: false}
+  adjacent_landowner: {public: false}
+  participating_landowner: {public: false}
+  unknown: {public: false}
+  tribe: {public: true}
+  local_government: {public: true}
+  state_agency: {public: true}
+  public_official: {public: true}
+  formal_intervenor: {public: true}
+  labor_union: {public: true}
+  ngo_advocacy: {public: true}
+  business: {public: true}
+  developer: {public: true}
+  media: {public: true}
+
+stances: [oppose, concern, support, question, neutral]
+
+commitment_kinds: [mitigation, community_benefit, design_change, study, process, financial_assurance, other]
+
+outcome_kinds:
+  requirement: Agency requires the applicant to address an issue (Project Order item, completeness request)
+  condition: Condition of approval or proposed condition
+  advisory_finding: Advisory body (e.g. county) finding or recommendation
+  schedule_change: Milestone moved, amended or re-sequenced
+  approval: Approval / certificate / favourable decision
+  denial: Denial or unfavourable decision
+  milestone: Procedural milestone reached

@@ -1,0 +1,14 @@
+themes:
+  decision_date: Agency decision due
+  appeal_window: Window to appeal / request contested case
+  comment_period: Public or agency comment period closes
+  expiry: Permit, certificate or order expires
+  filing_due: Applicant filing / response due
+stakeholder_types:
+  state_agency: {public: true}
+  local_government: {public: true}
+  developer: {public: true}
+  unknown: {public: false}
+stances: [neutral]
+commitment_kinds: []
+outcome_kinds: {}

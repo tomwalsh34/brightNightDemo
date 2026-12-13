@@ -1,0 +1,58 @@
+# Setup
+
+## 1. Local (no Databricks needed)
+```bash
+uv venv .venv && uv pip install -r requirements-pipeline.txt
+pytest                                  # hard-rule tests
+python run.py --ingest-only             # pull the real public sources into data/ledger.db
+python run.py                           # full agentic run (Agent SDK; uses your Claude login or ANTHROPIC_API_KEY)
+streamlit run app/app.py                # review queue + ledger + outcomes + graph
+```
+
+## 2. Databricks (workspace https://dbc-dceaeec2-58f6.cloud.databricks.com)
+```bash
+databricks configure --profile brightnight     # host above, paste a PAT
+export DATABRICKS_CONFIG_PROFILE=brightnight
+python -m core.setup_databricks --check        # auth, Unity Catalog, warehouses, Apps → prints DATABRICKS_WAREHOUSE_ID
+export DATABRICKS_WAREHOUSE_ID=<id>
+python -m core.setup_databricks --apply        # catalog brightnight_demo, schemas, Volume, tables, views, registry
+python -m core.setup_databricks --migrate-local   # optional: push the local ledger up
+```
+Then review `databricks/grants.sql`, replace the principal names, and run it in the SQL editor.
+
+From now on, `python run.py` writes to Databricks, because the backend switches when
+`DATABRICKS_WAREHOUSE_ID` is set.
+
+### Databricks App
+```bash
+databricks apps create objection-ledger
+databricks sync . /Workspace/Users/<you>/objection-ledger --exclude-from .databricksignore
+databricks apps deploy objection-ledger --source-code-path /Workspace/Users/<you>/objection-ledger
+```
+In the app's settings:
+- Add a **SQL warehouse** resource (key `sql-warehouse`, CAN USE).
+- Optionally add a **Genie space** resource (key `genie-space`).
+- Enable **user authorization** with the `sql` scope, so approvals run as the reviewer.
+- Grant the app's service principal the `ledger-app-sp` rights from `grants.sql`.
+
+### Genie space (read-only "Ask")
+Create a Genie space on the views `ledger.approved_objections`, `ledger.approved_commitments`,
+`ledger.approved_outcomes` and `ledger.theme_scorecard`. **Use views only, never the base
+tables.** Suggested instructions: "Answer only from approved records. Never name private
+individuals. Permit-risk scores are associations, not causation." Sample questions are on the
+app's Ask page.
+
+## 3. Cloud scheduled task (repeatable, no server)
+1. Push this repo to https://github.com/tomwalsh34/brightNightDemo.
+2. Create a cloud environment:
+   - **Setup script**: `pip install -r requirements-pipeline.txt`
+   - **Env vars / secrets**: `DATABRICKS_HOST`, `DATABRICKS_TOKEN`, `DATABRICKS_WAREHOUSE_ID`,
+     `LEDGER_CATALOG=brightnight_demo`, `LEDGER_RUNTIME=cloud`
+   - **Network access**: allow `www.oregon.gov`, `olis.oregonlegislature.gov`,
+     `www.columbiagorgenews.com`, `wyeastblog.org`, and the Databricks host.
+3. Create the scheduled task (with `/schedule`, or in the Claude web app):
+   - Repo: `tomwalsh34/brightNightDemo`
+   - Prompt: `Run the objection_ledger pipeline per CLAUDE.md. Use runtime="cloud".`
+   - Triggers: cron daily at 06:00 ET **and** the HTTP POST endpoint, for on-demand runs
+     (e.g. called when a new docket document is detected).
+4. Each run appears in the app under **Agent runs & timeline** with `runtime=cloud`.

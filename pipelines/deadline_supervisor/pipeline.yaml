@@ -1,0 +1,19 @@
+# STUB: Deadline & Clock Supervisor. Same orchestrator, toolkit, gates and review app.
+name: deadline_supervisor
+status: stub
+description: >
+  Reads each permit document as it arrives, extracts every legal deadline with its source
+  page, logs it with an owner (assigned by a human in the app) and sends reminders. Never files or acts.
+project_ids: [DSB]
+trigger:
+  file_drop: data/file_drop/deadline_supervisor   # SharePoint stand-in (swap for a SharePoint connector)
+  schedule: "30 11 * * *"                          # daily reminder sweep (06:30 ET)
+record_types: [deadline]
+models: {orchestrator: opus, extractor: sonnet, judge: opus}
+agents: [source-scout, deadline-extractor, ledger-judge, briefing-writer]
+taxonomy: pipelines/deadline_supervisor/taxonomy.yaml
+sources:
+  file_drop:
+    path: data/file_drop/deadline_supervisor
+    source_type: permit_document
+reminders: {days_before: [14, 7, 1], channel: log}

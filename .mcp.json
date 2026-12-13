@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ledger": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-m", "core.mcp_server"],
+      "env": {}
+    }
+  }
+}
