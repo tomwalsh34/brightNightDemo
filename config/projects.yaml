@@ -1,0 +1,127 @@
+# Project registry. Every agent resolves mentions against these aliases and reads
+# milestones/baselines from here. Add a project = add a block; no code changes.
+projects:
+  - project_id: DSB
+    name: Deschutes Solar and BESS Facility
+    developer: BrightNight
+    applicant: DECH bn, LLC
+    jurisdiction: Oregon EFSC (state siting); Wasco County (advisory)
+    county: Wasco
+    state: OR
+    location_label: Juniper Flat, ~10 mi SW of Maupin, OR
+    lat: 45.09
+    lon: -121.22
+    capacity_mw: 1000
+    storage_mwh: 4000
+    site_acres: 14418
+    zoning: Exclusive Farm Use (EFU)
+    # Case-insensitive alias rules, three tiers:
+    #   project: official names / docket codes / applicant entity -> resolves on its own
+    #   place:   what residents call the area -> needs >=2 context terms (solar, battery, ...)
+    #   company: developer / ambiguous acronyms -> NEVER enough alone (BrightNight has many
+    #            projects, e.g. Biglow Solar), needs a project or place alias in the same doc
+    aliases:
+      project:
+        - Deschutes Solar and BESS
+        - Deschutes Solar and Battery Energy Storage
+        - Deschutes Solar and Battery Storage
+        - Deschutes Solar
+        - Deschutes project
+        - DSBNOI
+        - DSBAPP
+        - DECH bn
+        - DECH2
+      place:
+        - Juniper Flat
+        - Juniper Flats
+      company:
+        - BrightNight
+        - DSB
+    context_terms: [solar, battery, BESS, megawatt, EFSC, site certificate, Maupin, Wasco]
+    # Places / public bodies that may appear capitalised in summaries without being
+    # private individuals (used by the attribution-policy gate).
+    allowed_proper_nouns:
+      - Juniper Flat
+      - Juniper Flats
+      - Wasco County
+      - Maupin
+      - Tygh Valley
+      - Warm Springs
+      - Pine Grove
+      - Grass Valley
+      - Mount Hood
+      - Deschutes River
+      - White River
+      - Columbia River
+      - Oregon Department of Energy
+      - Energy Facility Siting Council
+      - Exclusive Farm Use
+      - Goal 3
+      - Project Order
+      - Amended Project Order
+      - Notice of Intent
+      - Community Investment Fund
+      - Confederated Tribes
+      - Planning Commission
+      - Board of Commissioners
+      - Sheriff's Office
+      - Public Works
+      - Iron Workers
+      - Deschutes Solar
+      - The Dalles
+      - Portland
+    # Permitting milestones. `actual` comes from the ODOE project timeline. `baseline`
+    # is an ILLUSTRATIVE plan built from typical EFSC durations. Replace it with
+    # BrightNight's internal schedule for a real engagement.
+    milestones:
+      - id: NOI
+        name: Notice of Intent filed
+        baseline: 2025-01-17
+        actual: 2025-02-21
+      - id: PO
+        name: Project Order issued
+        baseline: 2025-05-15
+        actual: 2025-05-29
+      - id: APO
+        name: Amended Project Order
+        baseline: null
+        actual: 2025-11-19
+      - id: PASC
+        name: Preliminary Application for Site Certificate filed
+        baseline: 2025-10-01
+        actual: 2026-01-09
+      - id: ASC_COMPLETE
+        name: Application determined complete
+        baseline: 2026-06-30
+        actual: null
+      - id: DPO
+        name: Draft Proposed Order
+        baseline: 2026-12-31
+        actual: null
+      - id: FINAL_ORDER
+        name: Final Order / Site Certificate decision
+        baseline: 2027-09-30
+        actual: null
+
+  # Registered for entity disambiguation (another BrightNight project in Oregon). No sources are
+  # configured, so the objection ledger ignores its documents rather than mis-attributing them.
+  - project_id: BGL
+    name: Biglow Solar and Storage
+    developer: BrightNight with Portland General Electric
+    applicant: BIGL bn, LLC
+    jurisdiction: Oregon EFSC
+    county: Sherman
+    state: OR
+    location_label: Sherman County, OR
+    aliases:
+      project:
+        - Biglow Solar
+        - BIGL bn
+        - Biglow
+      place: []
+      company:
+        - BrightNight
+        - Portland General Electric
+    context_terms: [solar, battery, storage, EFSC, Sherman]
+    allowed_proper_nouns: [Sherman County, Portland General Electric]
+    milestones: []

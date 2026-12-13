@@ -1,0 +1,12 @@
+themes:
+  missing_exhibit: A required exhibit is absent
+  number_mismatch: A key figure differs across documents
+  prior_incompleteness: An issue raised in a past incompleteness letter is not addressed
+  thin_exhibit: Exhibit present but thin relative to community / agency concern
+stakeholder_types:
+  state_agency: {public: true}
+  developer: {public: true}
+  unknown: {public: false}
+stances: [neutral]
+commitment_kinds: []
+outcome_kinds: {}

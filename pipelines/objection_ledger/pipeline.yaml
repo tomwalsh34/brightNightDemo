@@ -1,0 +1,77 @@
+# Pipeline = config. The generic orchestrator agent reads this file and delegates.
+name: objection_ledger
+description: >
+  Turn unstructured community feedback about a project into verified,
+  evidence-backed objection records, track the developer's responses and commitments,
+  and relate both to permitting outcomes.
+project_ids: [DSB]
+trigger:
+  schedule: "0 11 * * *"      # 06:00 ET daily (cloud scheduled task; 11:00 UTC in winter)
+  http: true                  # on-demand runs over the scheduled task's API endpoint
+record_types: [objection, commitment, permit_outcome]
+models:
+  orchestrator: opus
+  extractor: sonnet
+  judge: opus
+agents:                        # .claude/agents/<name>.md, in run order
+  - source-scout
+  - doc-extractor
+  - claim-extractor
+  - ledger-judge
+  - outcome-linker
+  - briefing-writer
+taxonomy: pipelines/objection_ledger/taxonomy.yaml
+
+# Sources. `discover` pages are scanned for new links that match `link_pattern`;
+# `seed` documents are always considered (dedupe is by content hash, so re-runs are cheap).
+# `max_pages` caps very large PDFs (application exhibits, orders with attachments).
+sources:
+  discover:
+    - url: https://www.oregon.gov/energy/facilities/Pages/DSB.aspx
+      source_type: state_docket
+      link_pattern: "(DSBNOI|DSBAPP).*\\.pdf$"
+      include_pattern: "(Notice-of-Intent|Project-Order|Oral-Comment|Public-Notice|Cover-Letter|pASC-05|pASC-07|pASC-13|pASC-14)"
+      max_pages: 25
+  seed:
+    - url: https://www.oregon.gov/energy/facilities/Facilities%20library/2025-03-27-DSBNOI-Public-Info-Meeting-Oral-Comment-Summary.pdf
+      source_type: public_meeting
+      title: "NOI Public Information Meeting: Oral Comment Summary (Maupin, 2025-03-27)"
+      published_at: 2025-03-27
+    - url: https://www.oregon.gov/energy/facilities/Facilities%20library/2025-05-29-DSBNOI-Project-Order.pdf
+      source_type: state_docket
+      title: "EFSC Project Order"
+      published_at: 2025-05-29
+      max_pages: 30
+    - url: https://www.oregon.gov/energy/facilities/Facilities%20library/2025-11-19-DSBNOI-Amended-Project-Order-w-Attachments.pdf
+      source_type: state_docket
+      title: "EFSC Amended Project Order"
+      published_at: 2025-11-19
+      max_pages: 30
+    - url: https://www.oregon.gov/energy/facilities/Council%20Meetings/2026-01-15-January-meeting-minutes.pdf
+      source_type: council_minutes
+      title: "EFSC Council Meeting Minutes, January 2026"
+      published_at: 2026-01-15
+    - url: https://www.columbiagorgenews.com/news/proposed-solar-plant-near-maupin-draws-scrutiny/article_e46417fb-7897-460b-a893-d1895f24acc4.html
+      source_type: local_news
+      title: "Proposed solar plant near Maupin draws scrutiny (Columbia Gorge News)"
+    - url: https://www.columbiagorgenews.com/news/solar-company-proposes-mitigation-fund/article_96976b87-ac3e-4d9b-841a-2f1a533a91db.html
+      source_type: local_news
+      title: "Solar company proposes mitigation fund (Columbia Gorge News)"
+    - url: https://wyeastblog.org/2026/09/05/
+      source_type: blog
+      title: "Bad Solar, Good Land (WyEast Blog)"
+      published_at: 2026-09-05
+    - url: https://olis.oregonlegislature.gov/liz/2026R1/Downloads/PublicTestimonyDocument/251159
+      source_type: legislative_testimony
+      title: "OLIS public testimony on HB 4031 (Juniper Flat)"
+    - url: https://olis.oregonlegislature.gov/liz/2026R1/Downloads/PublicTestimonyDocument/250930
+      source_type: legislative_testimony
+      title: "OLIS public testimony on HB 4031"
+    - url: https://olis.oregonlegislature.gov/liz/2026R1/Downloads/PublicTestimonyDocument/250629
+      source_type: legislative_testimony
+      title: "OLIS public testimony on HB 4031"
+  file_drop:
+    # Owned channels (info line, web forms, sign-in sheets, land-agent notes).
+    # Mock files only. This is the same pattern the SharePoint-triggered agents use.
+    path: data/file_drop/objection_ledger
+    source_type: owned_channel

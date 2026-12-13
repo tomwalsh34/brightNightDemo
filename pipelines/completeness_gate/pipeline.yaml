@@ -1,0 +1,25 @@
+# STUB: Application Completeness Gate. Same orchestrator, toolkit, gates and review app.
+name: completeness_gate
+status: stub
+description: >
+  Before filing, checks the application against the jurisdiction's required exhibits and past
+  incompleteness letters, flags missing exhibits and cross-document number mismatches, and
+  returns RED / AMBER / GREEN for the permitting lead.
+project_ids: [DSB]
+trigger: {http: true}            # on demand, before a filing
+record_types: [completeness_finding]
+models: {orchestrator: opus, extractor: opus, judge: opus}
+agents: [source-scout, completeness-checker, ledger-judge, briefing-writer]
+taxonomy: pipelines/completeness_gate/taxonomy.yaml
+jurisdiction_rules: config/rules/efsc_oar_345_021.yaml   # to build: required exhibits A-DD
+sources:
+  seed:
+    - url: https://www.oregon.gov/energy/facilities/Facility%20Exhibits/DSB/2026-01-09-DSBAPP-pASC-Cover-Letter.pdf
+      source_type: application
+      title: pASC Cover Letter
+  discover:
+    - url: https://www.oregon.gov/energy/facilities/Pages/DSB.aspx
+      source_type: application
+      link_pattern: "DSBAPP-pASC-.*\\.pdf$"
+      max_pages: 40
+consistency_checks: [site_acres, capacity_mw, storage_mwh, setback_ft, water_gallons]

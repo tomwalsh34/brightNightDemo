@@ -1,0 +1,16 @@
+# Databricks App definition. Deploy from the repo root so app/ can import core/ and config/.
+#   databricks apps create objection-ledger
+#   databricks sync . /Workspace/Users/<you>/objection-ledger --exclude-from .databricksignore
+#   databricks apps deploy objection-ledger --source-code-path /Workspace/Users/<you>/objection-ledger
+command: ["streamlit", "run", "app/app.py"]
+env:
+  - name: LEDGER_BACKEND
+    value: databricks
+  - name: LEDGER_CATALOG
+    value: brightnight_demo
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse        # app resource: the SQL warehouse (CAN USE)
+  - name: GENIE_SPACE_ID
+    valueFrom: genie-space          # optional app resource: Genie space over approved_* views
+# On-behalf-of-user authorization: enable the `sql` user API scope in the app's settings, so that
+# review actions run with the reviewer's own identity (x-forwarded-access-token).
