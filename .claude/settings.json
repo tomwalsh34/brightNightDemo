@@ -1,0 +1,6 @@
+{
+  "enabledMcpjsonServers": ["ledger"],
+  "permissions": {
+    "allow": ["mcp__ledger", "Agent", "Task", "ToolSearch", "Bash(pip install -r requirements-pipeline.txt)", "Bash(pip install -r requirements-pipeline.txt *)"]
+  }
+}
