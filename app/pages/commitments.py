@@ -1,4 +1,5 @@
 """Commitments tracker: what the developer committed to, which objections it answers, and status."""
+from datetime import date
 import streamlit as st
 from db import header, project_picker, q, reviewer, write_store
 
@@ -41,11 +42,15 @@ for _, c in com.iterrows():
             cur = c["track_status"] if c["track_status"] in STATUSES else "proposed"
             st_ = st.selectbox("Status", STATUSES, index=STATUSES.index(cur))
             owner = st.text_input("Owner", c["owner"] or "")
-            due = st.text_input("Due (YYYY-MM-DD)", c["due_date"] or "")
+            try:
+                due0 = date.fromisoformat(str(c["due_date"])[:10]) if c["due_date"] else None
+            except ValueError:
+                due0 = None
+            due = st.date_input("Due", due0, format="YYYY-MM-DD")
             notes = st.text_area("Notes", c["notes"] or "", height=68)
             if st.form_submit_button("Save"):
                 write_store().upsert("ledger.commitment_tracking", [{
-                    "record_id": c["record_id"], "status": st_, "owner": owner, "due_date": due or None,
+                    "record_id": c["record_id"], "status": st_, "owner": owner, "due_date": due.isoformat() if due else None,
                     "notes": notes, "updated_by": reviewer(), "updated_at": now()}])
                 st.toast("Saved")
                 st.rerun()

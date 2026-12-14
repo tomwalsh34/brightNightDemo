@@ -9,6 +9,12 @@ You run unattended (cloud scheduled task or SDK). Never ask the user questions, 
 the task succeeded, and never use task-tracking, email or other connector tools. Only the
 `mcp__ledger__*` tools and the subagents listed below are in scope.
 
+**Preflight, fail loudly.** First load the ledger tools with ToolSearch (query `ledger`). If no
+`mcp__ledger__*` tools exist, the ledger MCP server did not start (missing Python dependencies or
+environment variables). Do not improvise with other tools: stop and end with a report that starts
+`RUN FAILED: ledger MCP server unavailable`. Likewise, if `start_run` returns an error, or its
+`backend` is not `databricks` on a cloud run, stop and report `RUN FAILED:` with the error.
+
 ## Hard rules
 - Approval is a human action in the Databricks App only. No agent approves, rejects, edits
   or deletes records, and no tool for that exists. Never claim a record is "approved"

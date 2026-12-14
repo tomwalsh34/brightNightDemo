@@ -75,7 +75,8 @@ TOOLS: dict[str, tuple[str, dict, Callable[[dict], Any]]] = {
     "start_run": (
         "Register a pipeline run; returns run_id to pass to every other tool.",
         _obj({"pipeline": S, "runtime": {"type": "string", "description": "sdk | cloud | cli"}}, ["pipeline"]),
-        lambda a: {"run_id": context.start_run(a["pipeline"], a.get("runtime") or os.environ.get("LEDGER_RUNTIME", "cli"))},
+        lambda a: {"run_id": context.start_run(a["pipeline"], a.get("runtime") or os.environ.get("LEDGER_RUNTIME", "cli")),
+                   "backend": config.backend()},
     ),
     "finish_run": (
         "Close a run with status (succeeded|partial|failed) and a one-paragraph summary.",

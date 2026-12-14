@@ -17,7 +17,7 @@ from datetime import date, datetime
 from typing import Any, Iterable
 
 from core import config
-from core.schema import TABLES, ddl, render
+from core.schema import APPEND_ONLY, TABLES, ddl, render
 
 
 def _clean(v: Any) -> Any:
@@ -88,7 +88,7 @@ class SQLiteStore(Store):
             return 0
         spec = TABLES[table]
         cols = [c for c in spec["cols"] if any(c in r for r in rows)]
-        updates = [c for c in cols if c not in spec["pk"]]
+        updates = [] if table in APPEND_ONLY else [c for c in cols if c not in spec["pk"]]
         sql = (
             f"INSERT INTO {self.name(table)} ({', '.join(cols)}) "
             f"VALUES ({', '.join(':' + c for c in cols)}) "
@@ -116,24 +116,54 @@ class DatabricksStore(Store):
             raise RuntimeError("DATABRICKS_WAREHOUSE_ID is not set")
         cfg = Config()
         host = cfg.host.replace("https://", "").rstrip("/")
-        kwargs: dict[str, Any] = {"server_hostname": host, "http_path": f"/sql/1.0/warehouses/{wh}"}
-        if access_token:  # on-behalf-of-user (Databricks App forwards the user's token)
+        kwargs: dict[str, Any] = {
+            "server_hostname": host, "http_path": f"/sql/1.0/warehouses/{wh}",
+            # Bounded waits: a dead host or network must fail a tool call, not hang the run.
+            "_socket_timeout": 180, "_retry_stop_after_attempts_duration": 300,
+            # Results are small; skip Cloud Fetch so no cloud-storage hosts need network access.
+            "use_cloud_fetch": False,
+        }
+        if access_token:  # on-behalf-of-user token
             kwargs["access_token"] = access_token
         else:
             kwargs["credentials_provider"] = lambda: cfg.authenticate
+        self._dbsql, self._kwargs = dbsql, kwargs
         self._conn = dbsql.connect(**kwargs)
         self._lock = threading.Lock()
+
+    def _reconnect(self) -> None:
+        try:
+            self._conn.close()
+        except Exception:  # noqa: BLE001  (already dead)
+            pass
+        self._conn = self._dbsql.connect(**self._kwargs)
+
+    def _is_connection_error(self, e: Exception) -> bool:
+        exc = self._dbsql.exc
+        if isinstance(e, (exc.RequestError, exc.InterfaceError, exc.CursorAlreadyClosedError)):
+            return True
+        return isinstance(e, exc.ServerOperationError) and "session" in str(e).lower()
 
     def name(self, logical: str) -> str:
         return f"{self.catalog}.{logical}"
 
     def _run(self, sql: str, params: dict | None, fetch: bool):
-        with self._lock, self._conn.cursor() as cur:
-            cur.execute(self.sql(sql), {k: _clean(v) for k, v in (params or {}).items()} or None)
-            if fetch:
-                cols = [d[0] for d in cur.description or []]
-                return [dict(zip(cols, r)) for r in cur.fetchall()]
-            return None
+        """Run one statement. If the session died (warehouse auto-stopped overnight, network blip),
+        reconnect once and retry. Every write here is a MERGE or CREATE OR REPLACE, so a retry is safe."""
+        bound = {k: _clean(v) for k, v in (params or {}).items()} or None
+        with self._lock:
+            for attempt in (1, 2):
+                try:
+                    with self._conn.cursor() as cur:
+                        cur.execute(self.sql(sql), bound)
+                        if fetch:
+                            cols = [d[0] for d in cur.description or []]
+                            return [dict(zip(cols, r)) for r in cur.fetchall()]
+                        return None
+                except Exception as e:  # noqa: BLE001
+                    if attempt == 2 or not self._is_connection_error(e):
+                        raise
+                    self._reconnect()
 
     def execute(self, sql: str, params: dict | None = None) -> None:
         self._run(sql, params, False)
@@ -147,9 +177,11 @@ class DatabricksStore(Store):
         if not rows:
             return 0
         spec = TABLES[table]
+        # Delta has no primary key: collapse same-key rows (last wins) so MERGE matches SQLite's ON CONFLICT.
+        rows = list({tuple(r.get(k) for k in spec["pk"]): r for r in rows}.values())
         cols = [c for c in spec["cols"] if any(c in r for r in rows)]
         on = " AND ".join(f"t.{k} = s.{k}" for k in spec["pk"])
-        updates = ", ".join(f"t.{c} = s.{c}" for c in cols if c not in spec["pk"])
+        updates = "" if table in APPEND_ONLY else ", ".join(f"t.{c} = s.{c}" for c in cols if c not in spec["pk"])
         for i in range(0, len(rows), batch):
             chunk = rows[i : i + batch]
             params: dict[str, Any] = {}

@@ -2,7 +2,7 @@
 import math
 
 import streamlit as st
-from db import header, highlight, pill, project_picker, q, reviewer, store, tax, write_store
+from db import can_review, header, highlight, pill, project_picker, q, reviewer, store, tax, write_store
 
 from core.ledger import review
 
@@ -106,23 +106,33 @@ with right:
         st.dataframe(h, hide_index=True, use_container_width=True) if not h.empty else st.write("No reviews yet.")
 
     st.divider()
-    can_approve = int(rec.get("evidence_verified") or 0) == 1
+    evidence_ok = int(rec.get("evidence_verified") or 0) == 1
+    blocking = review.blocking_failures(store(), rec["record_id"])
+    may_review, why_not = can_review()
+    can_approve = evidence_ok and not blocking and may_review
+    block_reason = ("no verifiable verbatim quote (evidence gate failed)" if not evidence_ok
+                    else "blocking gate failed: " + "; ".join(blocking) if blocking
+                    else why_not if not may_review else None)
     note = st.text_input("Review note (optional)", key=f"note_{rec['record_id']}")
     b1, b2, b3 = st.columns(3)
     if b1.button("Approve", type="primary", disabled=not can_approve, use_container_width=True,
-                 help=None if can_approve else "Blocked: no verifiable verbatim quote (evidence gate failed)"):
+                 help=None if can_approve else f"Blocked: {block_reason}"):
         try:
             review.approve(write_store(), rec["record_id"], reviewer(), note)
             st.toast("Approved", icon="✅")
             st.rerun()
         except review.ReviewError as e:
             st.error(str(e))
-    if b2.button("Reject", use_container_width=True):
+    if b2.button("Reject", use_container_width=True, disabled=not may_review):
         review.reject(write_store(), rec["record_id"], reviewer(), note)
         st.toast("Rejected", icon="🗑️")
         st.rerun()
-    if not can_approve:
+    if not evidence_ok:
         b3.markdown("⛔ **Evidence gate failed.** This record cannot be approved.")
+    elif blocking:
+        b3.markdown("⛔ **Blocking gate failed.** Fix it with an edit below, or reject.")
+    elif not may_review:
+        b3.markdown(f"🔒 {why_not}")
 
     with st.expander("Edit interpretation (evidence is immutable)"):
         themes = list(tx["themes"])

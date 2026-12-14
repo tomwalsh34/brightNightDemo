@@ -30,7 +30,12 @@ def submit_records(doc_id: str, records: list[dict], run_id: str | None = None,
     doc = docs[0]
     pages = s.query("SELECT page_no, char_start, char_end FROM {shared.document_pages} WHERE doc_id = :d",
                     {"d": doc_id})
-    existing = {r["quote_hash"] for r in s.query("SELECT quote_hash FROM {ledger.records}")}
+    # Only records that passed the gates, or that a human has already reviewed, block a resubmission.
+    # An unreviewed record that FAILED a gate is replaced by a corrected resubmission of the same quote
+    # (same quote_hash -> same record_id -> upsert), so extractors can fix their own mistakes.
+    existing = {r["quote_hash"] for r in s.query(
+        "SELECT rec.quote_hash FROM {ledger.records} rec WHERE rec.gates_passed = 1 "
+        "OR EXISTS (SELECT 1 FROM {ledger.reviews} rv WHERE rv.record_id = rec.record_id)")}
     results, rows, gate_rows = [], [], []
     for i, raw in enumerate(records):
         try:
@@ -71,8 +76,9 @@ def submit_records(doc_id: str, records: list[dict], run_id: str | None = None,
     return {
         "doc_id": doc_id, "submitted": len(records), "stored": len(rows), "gate_failures": n_fail,
         "results": results,
-        "hint": ("Records whose evidence_verbatim gate failed can be fixed: re-read the document and "
-                 "resubmit with the quote copied character-for-character.") if n_fail else "",
+        "hint": ("Records that failed a gate can be fixed: re-read the document and resubmit the same record "
+                 "with the quote copied character-for-character and valid fields. The corrected version "
+                 "replaces the failed one.") if n_fail else "",
     }
 
 

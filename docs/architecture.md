@@ -29,7 +29,7 @@ replaced by permit and schedule outcomes:
 | Extraction | `claim-extractor` subagent | objection / commitment / permit_outcome records with a quote, theme, stance and stakeholder type |
 | Gates | `gates.py` | **verbatim quote located in the stored text, with offsets computed by code**; substantive quote; project resolved in that doc; controlled vocabularies; type-specific fields; sane dates; **no private names**; dedupe |
 | Judge | `ledger-judge` subagent (a different model from the extractor) | supports_claim / theme_ok / type_ok, score, verdict, rationale. **Ranks the queue only** |
-| Human review | Databricks App, `core/ledger/review.py` | approve, reject, edit, signed in as the reviewer (OBO). Approve is blocked without verified evidence. Evidence is immutable. Editing revokes approval. Append-only audit trail |
+| Human review | Databricks App, `core/ledger/review.py` | approve, reject, edit, attributed to the signed-in reviewer. Approve is blocked without verified evidence or when a blocking gate failed (project, taxonomy, type fields, private names). The app never edits evidence. Edits are re-gated and revoke approval. Append-only audit trail (Delta `appendOnly`) |
 | Graph | `graph.py` | nodes and edges from approved records, plus links whose two ends are approved |
 | Outcome scoring | `outcome-linker` + `outcomes.py` | per-theme permit risk: objection share, materialized in an agency outcome, commitment coverage, milestone slip. **Associations, not causation** |
 
@@ -37,16 +37,26 @@ replaced by permit and schedule outcomes:
 1. **Verbatim evidence.** In `gates.anchor()`: exact match first, then a typography-only
    normalisation (whitespace, curly quotes, dashes) mapped back to the original offsets. The
    stored quote is always `doc_text[char_start:char_end]`. `review.approve()` re-checks that
-   slice before writing the approval.
+   slice before writing the approval, and the `approved_*` views re-check it **on every read**,
+   so a quote or document changed after approval drops out of the approved set.
 2. **Human approval only.**
    - No review tool exists in `core/mcp_server.py`, and a test asserts this.
-   - Status is derived in the `ledger.review_queue` view from the append-only `ledger.reviews`
-     table, which only the app writes, with the reviewer's identity.
+   - Status is derived in the `ledger.review_queue` view from `ledger.reviews`, which is
+     append-only in the database (Delta `delta.appendOnly`; SQLite triggers).
+   - Only the app's service principal can write reviews (`databricks/grants.sql`). People are
+     read-only in Unity Catalog, so approving means using the app, and each action carries the
+     signed-in user's email.
    - `approved_*` views require the latest review to be `approve` AND newer than the record's
-     `updated_at`, so any later change by an agent revokes approval silently.
-   - Agents, Genie and MCP are granted SELECT on the `approved_*` views only (`databricks/grants.sql`).
+     `updated_at`, the quote to still match its offsets, and no blocking gate failure.
+   - Cloud runs: a hook blocks Bash, file edits and web tools when `LEDGER_RUNTIME=cloud`, so the
+     agents' only path to data is the ledger MCP tools. Run the pipeline as a service principal
+     (`ledger-pipeline-sp`) without MODIFY on `ledger.reviews`; an admin PAT bypasses UC grants.
+   - Read-only Q&A: the Genie space is built on the `approved_*` views only, and the local Ask
+     fallback agent has exactly two tools (`get_approved_records`, `get_taxonomy`).
 3. **Privacy.** There are no person fields at all. `attributed_to` is allowed only for public
-   stakeholder types, and the attribution gate flags capitalised name patterns in claims.
+   stakeholder types, and the attribution gate flags capitalised name patterns in claims. App
+   edits re-run that gate on the whole record and clear `attributed_to` when a record is re-typed
+   to a private stakeholder.
 
 ## Runtimes: one toolkit, two ways to run
 ```
@@ -59,7 +69,7 @@ replaced by permit and schedule outcomes:
                                                                                     │
                                     SQLite (local) ◄──── core/store.py ────► Databricks SQL warehouse + UC Volume
                                                                                     │
-                                                                    Databricks App (Streamlit) ◄── reviewers (OBO)
+                                                                    Databricks App (Streamlit) ◄── reviewers (signed in)
                                                                     Genie space ◄── approved_* views only
 ```
 

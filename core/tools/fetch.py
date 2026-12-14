@@ -1,7 +1,9 @@
 """Polite HTTP fetching: robots.txt aware, per-host throttle, small and boring on purpose."""
 from __future__ import annotations
 
+import os
 import re
+import threading
 import time
 import urllib.robotparser
 from functools import lru_cache
@@ -12,7 +14,43 @@ import httpx
 
 UA = "Mozilla/5.0 (compatible; LedgerDemoBot/0.1; public-records research)"
 _last_hit: dict[str, float] = {}
+_hit_lock = threading.Lock()
 MIN_INTERVAL_S = 1.0
+
+
+@lru_cache(maxsize=1)
+def allowed_hosts() -> frozenset[str]:
+    """Hosts named in any pipeline's sources (plus LEDGER_EXTRA_HOSTS, comma-separated).
+
+    Agents choose which URLs to fetch, so a fetched page could try to steer them elsewhere
+    (internal metadata endpoints, arbitrary sites). Only configured public sources are reachable.
+    """
+    from core import config
+
+    hosts: set[str] = set()
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "url" and isinstance(v, str):
+                    hosts.add(urlparse(v).hostname or "")
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    for d in (config.ROOT / "pipelines").iterdir():
+        if (d / "pipeline.yaml").exists():
+            walk(config.pipeline(d.name).get("sources"))
+    hosts |= {h.strip().lower() for h in os.environ.get("LEDGER_EXTRA_HOSTS", "").split(",") if h.strip()}
+    return frozenset(h.lower() for h in hosts if h)
+
+
+def _check_host(url: str) -> None:
+    p = urlparse(url)
+    if p.scheme not in ("http", "https") or (p.hostname or "").lower() not in allowed_hosts():
+        raise PermissionError(f"{p.hostname} is not a configured source host (see pipelines/*/pipeline.yaml); "
+                              f"refused {url}")
 
 
 @lru_cache(maxsize=64)
@@ -36,13 +74,15 @@ def allowed(url: str) -> bool:
 
 def fetch(url: str, timeout: float = 90) -> tuple[bytes, str, str]:
     """Return (content, mime, final_url). Raises on HTTP errors or robots disallow."""
+    _check_host(url)
     if not allowed(url):
         raise PermissionError(f"robots.txt disallows {url}")
     host = urlparse(url).netloc
-    wait = MIN_INTERVAL_S - (time.time() - _last_hit.get(host, 0))
+    with _hit_lock:
+        wait = MIN_INTERVAL_S - (time.time() - _last_hit.get(host, 0))
+        _last_hit[host] = time.time() + max(0.0, wait)
     if wait > 0:
         time.sleep(wait)
-    _last_hit[host] = time.time()
     for attempt in range(3):  # polite retry on rate limiting
         r = httpx.get(url, headers={"User-Agent": UA}, timeout=timeout, follow_redirects=True)
         if r.status_code != 429 or attempt == 2:
@@ -50,6 +90,11 @@ def fetch(url: str, timeout: float = 90) -> tuple[bytes, str, str]:
         ra = r.headers.get("retry-after", "")
         time.sleep(min(60, int(ra)) if ra.isdigit() else 15 * (attempt + 1))
     r.raise_for_status()
+    final = str(r.url)
+    if final != url:  # a redirect must land on a configured host that robots.txt allows too
+        _check_host(final)
+        if not allowed(final):
+            raise PermissionError(f"robots.txt disallows {final} (redirected from {url})")
     mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
     if mime == "text/html" and b"Content-Security-Policy" in r.content[:600] and len(r.content) < 8000:
         raise PermissionError(f"{url} returned a bot-challenge page; skipping")
