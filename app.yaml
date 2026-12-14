@@ -12,5 +12,7 @@ env:
     valueFrom: sql-warehouse        # app resource: the SQL warehouse (CAN USE)
   - name: GENIE_SPACE_ID
     valueFrom: genie-space          # optional app resource: Genie space over approved_* views
-# On-behalf-of-user authorization: enable the `sql` user API scope in the app's settings, so that
-# review actions run with the reviewer's own identity (x-forwarded-access-token).
+  - name: LEDGER_REVIEWERS
+    value: ""                       # optional: comma-separated emails allowed to approve/reject/edit
+# Review actions are written by the app's service principal (the only identity with MODIFY on
+# ledger.reviews / ledger.records) and attributed to the signed-in user's email (x-forwarded-email).

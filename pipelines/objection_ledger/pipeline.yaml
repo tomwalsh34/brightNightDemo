@@ -6,7 +6,7 @@ description: >
   and relate both to permitting outcomes.
 project_ids: [DSB]
 trigger:
-  schedule: "0 11 * * *"      # 06:00 ET daily (cloud scheduled task; 11:00 UTC in winter)
+  schedule: "CRON_TZ=America/New_York 0 6 * * *"   # 06:00 ET daily, all year (cloud scheduled task)
   http: true                  # on-demand runs over the scheduled task's API endpoint
 record_types: [objection, commitment, permit_outcome]
 models:
@@ -15,7 +15,6 @@ models:
   judge: opus
 agents:                        # .claude/agents/<name>.md, in run order
   - source-scout
-  - doc-extractor
   - claim-extractor
   - ledger-judge
   - outcome-linker

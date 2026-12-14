@@ -1,11 +1,11 @@
 """Ask: natural-language Q&A over APPROVED records only. Read-only by construction.
 
-* In Databricks: a Genie space over the approved_* views (GENIE_SPACE_ID). Its identity holds
-  SELECT on those views only (databricks/grants.sql).
+* In Databricks: a Genie space built on the approved_* views only (GENIE_SPACE_ID).
 * Locally / fallback: a Claude Agent SDK agent whose ONLY tools are get_approved_records and
   get_taxonomy. It has no write tool of any kind.
 """
 import asyncio
+import importlib.util
 import os
 
 import streamlit as st
@@ -15,6 +15,10 @@ header("Ask (read-only)", "Answers come from human-approved records only. Agents
                           "they can never approve, edit or delete.")
 pid = project_picker("ask_project")
 space = os.environ.get("GENIE_SPACE_ID")
+if not space and importlib.util.find_spec("claude_agent_sdk") is None:
+    st.info("Ask needs a Genie space in Databricks: create one on the `approved_*` views and add it as the "
+            "app's `genie-space` resource (docs/setup.md). The Claude Agent SDK fallback runs locally only.")
+    st.stop()
 st.caption(f"Engine: {'Databricks Genie space ' + space if space else 'Claude Agent SDK (read-only tools)'}")
 
 examples = ["What are the top three community concerns and are any reflected in agency requirements?",

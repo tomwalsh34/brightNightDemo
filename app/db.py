@@ -1,5 +1,10 @@
-"""App data access. Reads use the app's identity; review WRITES use the signed-in user's own
-token (on-behalf-of-user), so every approval is attributable to a person and governed by UC grants.
+"""App data access.
+
+Writes (review actions, commitment tracking) go through the app's own service principal, which is
+the ONLY identity granted MODIFY on ledger.reviews / ledger.records (databricks/grants.sql). People
+hold no table write rights, so nobody can approve from a SQL editor. Each action is attributed to
+the signed-in user's email, which the Databricks Apps proxy sets on every request (x-forwarded-email).
+Optionally restrict who may review with LEDGER_REVIEWERS (comma-separated emails).
 """
 from __future__ import annotations
 
@@ -16,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core import config  # noqa: E402
-from core.store import DatabricksStore, Store, get_store  # noqa: E402
+from core.store import Store, get_store  # noqa: E402
 
 IS_DATABRICKS_APP = bool(os.environ.get("DATABRICKS_APP_NAME"))
 
@@ -30,23 +35,33 @@ def store() -> Store:
     return _read_store()
 
 
-def write_store() -> Store:
-    """Store for human actions: OBO user token inside Databricks Apps, local store otherwise."""
-    if config.backend() == "databricks":
-        token = st.context.headers.get("x-forwarded-access-token")
-        if not token:
-            st.error("No user token forwarded. Enable on-behalf-of-user authorization for this app.")
-            st.stop()
-        return DatabricksStore(access_token=token)
-    return store()
-
-
 def reviewer() -> str:
     h = st.context.headers
     who = h.get("x-forwarded-email") or h.get("x-forwarded-preferred-username")
     if who:
         return who
+    if IS_DATABRICKS_APP:
+        return ""  # never fall back to a made-up identity inside Databricks
     return os.environ.get("LEDGER_REVIEWER") or f"{getpass.getuser()} (local)"
+
+
+def can_review() -> tuple[bool, str]:
+    who = reviewer()
+    if not who:
+        return False, "No signed-in user identity was forwarded to the app."
+    allowed = {e.strip().lower() for e in os.environ.get("LEDGER_REVIEWERS", "").split(",") if e.strip()}
+    if allowed and who.lower() not in allowed:
+        return False, f"{who} is not on this app's reviewer list (LEDGER_REVIEWERS)."
+    return True, ""
+
+
+def write_store() -> Store:
+    """Store for human actions. Refuses unless there is a signed-in reviewer allowed to act."""
+    ok, why = can_review()
+    if not ok:
+        st.error(why)
+        st.stop()
+    return store()
 
 
 def q(sql: str, params: dict | None = None) -> pd.DataFrame:

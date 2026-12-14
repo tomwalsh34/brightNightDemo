@@ -1,6 +1,19 @@
 {
   "enabledMcpjsonServers": ["ledger"],
   "permissions": {
-    "allow": ["mcp__ledger", "Agent", "Task", "ToolSearch", "Bash(pip install -r requirements-pipeline.txt)", "Bash(pip install -r requirements-pipeline.txt *)"]
+    "allow": ["mcp__ledger", "Agent", "Task", "ToolSearch"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$LEDGER_RUNTIME\" != cloud ] || { echo 'Blocked: unattended pipeline runs (LEDGER_RUNTIME=cloud) may only use the mcp__ledger__* tools and subagents. No shell, file edits or direct web access.' >&2; exit 2; }"
+          }
+        ]
+      }
+    ]
   }
 }

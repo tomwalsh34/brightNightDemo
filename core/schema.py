@@ -119,6 +119,16 @@ TABLES: dict[str, dict] = {
     },
 }
 
+# Tables that may only ever be appended to. Enforced by the database, not just by app code:
+# Delta `delta.appendOnly` in Databricks, BEFORE UPDATE/DELETE triggers in SQLite.
+APPEND_ONLY = ("ledger.reviews",)
+
+# Gates whose failure blocks approval outright (a human may still approve records that only
+# failed quote_substantive / dates_valid / not_duplicate). Checked by review.approve AND by the
+# approved_records view, so a review row written any other way still cannot publish such a record.
+BLOCKING_GATES = ("evidence_verbatim", "project_resolved", "taxonomy", "type_fields", "attribution_policy")
+_BLOCKING_SQL = ", ".join(f"'{g}'" for g in BLOCKING_GATES)
+
 _RECORD_COLS = (
     "rec.record_id, rec.record_type, rec.project_id, rec.doc_id, rec.quote, rec.char_start, "
     "rec.char_end, rec.page_no, rec.theme, rec.secondary_themes, rec.claim, rec.stance, "
@@ -128,13 +138,18 @@ _RECORD_COLS = (
 )
 
 VIEWS: dict[str, str] = {
+    # Exactly one row per record, even if two reviews share a timestamp.
     "ledger.latest_review": """
-        SELECT r.* FROM {ledger.reviews} r
-        WHERE r.ts = (SELECT MAX(r2.ts) FROM {ledger.reviews} r2 WHERE r2.record_id = r.record_id)
+        SELECT x.* FROM (
+            SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.record_id ORDER BY r.ts DESC, r.review_id DESC) AS rn
+            FROM {ledger.reviews} r) x
+        WHERE x.rn = 1
     """,
     "ledger.latest_judgment": """
-        SELECT j.* FROM {ledger.judge_results} j
-        WHERE j.ts = (SELECT MAX(j2.ts) FROM {ledger.judge_results} j2 WHERE j2.record_id = j.record_id)
+        SELECT x.* FROM (
+            SELECT j.*, ROW_NUMBER() OVER (PARTITION BY j.record_id ORDER BY j.ts DESC, j.judgment_id DESC) AS rn
+            FROM {ledger.judge_results} j) x
+        WHERE x.rn = 1
     """,
     # Everything a reviewer needs in one row. Status is DERIVED from reviews, never stored.
     "ledger.review_queue": """
@@ -156,6 +171,12 @@ VIEWS: dict[str, str] = {
         JOIN {{ledger.latest_review}} lr ON lr.record_id = rec.record_id
         JOIN {{shared.documents}} d ON d.doc_id = rec.doc_id
         WHERE lr.action = 'approve' AND lr.ts >= rec.updated_at AND rec.evidence_verified = 1
+          -- re-verify the evidence on every read: the stored quote must still be the exact slice
+          -- of the stored document text at its offsets (catches any later edit to either)
+          AND rec.char_start IS NOT NULL
+          AND substr(d.text, rec.char_start + 1, rec.char_end - rec.char_start) = rec.quote
+          AND NOT EXISTS (SELECT 1 FROM {{ledger.gate_results}} g
+                          WHERE g.record_id = rec.record_id AND g.passed = 0 AND g.gate IN ({_BLOCKING_SQL}))
     """,
     "ledger.approved_objections": "SELECT * FROM {ledger.approved_records} WHERE record_type = 'objection'",
     "ledger.approved_commitments": "SELECT * FROM {ledger.approved_records} WHERE record_type = 'commitment'",
@@ -183,8 +204,15 @@ def ddl(dialect: str, name_fn) -> list[str]:
         pk = ", ".join(spec["pk"])
         if dialect == "sqlite":
             out.append(f"CREATE TABLE IF NOT EXISTS {name_fn(t)} ({cols}, PRIMARY KEY ({pk}))")
+            if t in APPEND_ONLY:
+                for op in ("UPDATE", "DELETE"):
+                    trig = name_fn(t) + "__no_" + op.lower()
+                    out.append(f"CREATE TRIGGER IF NOT EXISTS {trig} BEFORE {op} ON {name_fn(t)} "
+                               f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END")
         else:
             out.append(f"CREATE TABLE IF NOT EXISTS {name_fn(t)} ({cols}) USING DELTA")
+            if t in APPEND_ONLY:
+                out.append(f"ALTER TABLE {name_fn(t)} SET TBLPROPERTIES ('delta.appendOnly' = 'true')")
     for v, body in VIEWS.items():
         sql = render(body, name_fn)
         if dialect == "sqlite":

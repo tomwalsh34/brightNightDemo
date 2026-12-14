@@ -55,11 +55,16 @@ def env(name: str, default: str | None = None) -> str | None:
 
 
 def backend() -> str:
-    """'databricks' when a warehouse is configured, else 'sqlite' (local dev / tests)."""
-    forced = env("LEDGER_BACKEND")
-    if forced:
-        return forced
-    return "databricks" if env("DATABRICKS_WAREHOUSE_ID") else "sqlite"
+    """'databricks' when a warehouse is configured, else 'sqlite' (local dev / tests).
+
+    An unattended cloud run (LEDGER_RUNTIME=cloud) must never fall back to SQLite: the container's
+    disk is thrown away after the run, so the run would "succeed" while storing nothing.
+    """
+    b = env("LEDGER_BACKEND") or ("databricks" if env("DATABRICKS_WAREHOUSE_ID") else "sqlite")
+    if env("LEDGER_RUNTIME") == "cloud" and b != "databricks":
+        raise RuntimeError("LEDGER_RUNTIME=cloud requires the Databricks backend: set DATABRICKS_HOST, "
+                           "DATABRICKS_TOKEN (or OAuth M2M) and DATABRICKS_WAREHOUSE_ID in the cloud environment")
+    return b
 
 
 CATALOG = env("LEDGER_CATALOG", "brightnight_demo")

@@ -49,6 +49,10 @@ def seed_registry() -> None:
 
 
 def start_run(pipeline: str, runtime: str) -> str:
+    from core import config
+
+    if runtime == "cloud" and config.backend() != "databricks":
+        raise RuntimeError("cloud runs must write to Databricks; refusing to start on a local SQLite store")
     seed_registry()
     run_id = f"{pipeline}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
     get_store().upsert("shared.agent_runs", [{
