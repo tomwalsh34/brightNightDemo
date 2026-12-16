@@ -12,6 +12,8 @@ env:
     valueFrom: sql-warehouse        # app resource: the SQL warehouse (CAN USE)
   - name: GENIE_SPACE_ID
     valueFrom: genie-space          # optional app resource: Genie space over approved_* views
+  - name: ANTHROPIC_API_KEY
+    valueFrom: anthropic-api-key    # app secret resource (READ) holding the Anthropic API key, used by Ask
   - name: LEDGER_REVIEWERS
     value: ""                       # optional: comma-separated emails allowed to approve/reject/edit
 # Review actions are written by the app's service principal (the only identity with MODIFY on

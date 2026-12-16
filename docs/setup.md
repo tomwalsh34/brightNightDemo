@@ -38,7 +38,11 @@ In the app's settings:
 - Grant the app's service principal the `ledger-app-sp` rights from `grants.sql`. It is the only
   identity that can write reviews; each action is attributed to the signed-in user's email.
 - Optionally set `LEDGER_REVIEWERS` (comma-separated emails) to limit who can approve.
-- Add a Genie space, or the Ask page will tell you to: the Agent SDK fallback only runs locally.
+- Ask (read-only) uses a Genie space if the `genie-space` resource is set, otherwise Claude via the
+  Anthropic API. For Claude, store the key as a secret (`databricks secrets create-scope brightnight`,
+  then `databricks secrets put-secret brightnight anthropic-api-key`) and add it to the app as a
+  **secret** resource with key `anthropic-api-key` (READ). Claude gets only the read-only
+  `get_approved_records` and `get_taxonomy` tools.
 
 ### Genie space (read-only "Ask")
 Create a Genie space on the views `ledger.approved_objections`, `ledger.approved_commitments`,
@@ -52,7 +56,8 @@ app's Ask page.
    (https://claude.ai/connect-github).
 2. Configure the cloud environment:
    - **Setup script** (required: the ledger MCP server starts before Claude does, and Bash is
-     blocked during runs): `python3 -m pip install -r requirements-pipeline.txt`
+     blocked during runs): install the packages by name, because the setup script does not run from the repo folder:
+     `PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install "claude-agent-sdk>=0.2.193,<0.3" "mcp>=1.10" "pymupdf>=1.24" "httpx>=0.27" "beautifulsoup4>=4.12" "pyyaml>=6" "pydantic>=2.7" "databricks-sdk>=0.40" "databricks-sql-connector>=3.4"`
    - **Env vars / secrets**: `DATABRICKS_HOST`, `DATABRICKS_TOKEN` (or `DATABRICKS_CLIENT_ID` +
      `DATABRICKS_CLIENT_SECRET`), `DATABRICKS_WAREHOUSE_ID`, `LEDGER_CATALOG=brightnight_demo`,
      `LEDGER_RUNTIME=cloud`. With `LEDGER_RUNTIME=cloud` the run refuses to start unless it can

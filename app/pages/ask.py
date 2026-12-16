@@ -1,11 +1,11 @@
 """Ask: natural-language Q&A over APPROVED records only. Read-only by construction.
 
-* In Databricks: a Genie space built on the approved_* views only (GENIE_SPACE_ID).
-* Locally / fallback: a Claude Agent SDK agent whose ONLY tools are get_approved_records and
-  get_taxonomy. It has no write tool of any kind.
+* Databricks Genie space built on the approved_* views (GENIE_SPACE_ID), if configured.
+* Otherwise Claude via the Anthropic API (ANTHROPIC_API_KEY, an app secret in Databricks).
+  Its ONLY tools are get_approved_records and get_taxonomy, taken from the shared MCP tool
+  registry. It has no write tool of any kind.
 """
-import asyncio
-import importlib.util
+import json
 import os
 
 import streamlit as st
@@ -15,11 +15,12 @@ header("Ask (read-only)", "Answers come from human-approved records only. Agents
                           "they can never approve, edit or delete.")
 pid = project_picker("ask_project")
 space = os.environ.get("GENIE_SPACE_ID")
-if not space and importlib.util.find_spec("claude_agent_sdk") is None:
-    st.info("Ask needs a Genie space in Databricks: create one on the `approved_*` views and add it as the "
-            "app's `genie-space` resource (docs/setup.md). The Claude Agent SDK fallback runs locally only.")
+MODEL = os.environ.get("ASK_MODEL", "claude-opus-5-5")
+if not space and not os.environ.get("ANTHROPIC_API_KEY"):
+    st.info("Ask needs either a Genie space on the `approved_*` views (app resource `genie-space`) or an "
+            "Anthropic API key (app secret resource `anthropic-api-key`). See docs/setup.md.")
     st.stop()
-st.caption(f"Engine: {'Databricks Genie space ' + space if space else 'Claude Agent SDK (read-only tools)'}")
+st.caption(f"Engine: {'Databricks Genie space ' + space if space else 'Claude ' + MODEL + ' (read-only tools)'}")
 
 examples = ["What are the top three community concerns and are any reflected in agency requirements?",
             "Which objections about wildfire have a developer commitment addressing them?",
@@ -45,23 +46,49 @@ def ask_genie(qtext: str) -> str:
     return "\n\n".join(parts) or "(no answer)"
 
 
-async def _ask_claude(qtext: str) -> str:
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+READ_ONLY_TOOLS = ("get_approved_records", "get_taxonomy")
+SYSTEM = ("You answer questions about a renewable project's community feedback ledger using ONLY human-approved "
+          "records returned by get_approved_records. Cite each point with the record's claim and its source "
+          "document title. Never name private individuals. If the approved records don't answer the question, "
+          "say so plainly.")
 
-    from core.mcp_server import sdk_server
 
-    opts = ClaudeAgentOptions(
-        system_prompt=("You answer questions about a project's community feedback ledger using ONLY human-approved "
-                       "records from get_approved_records. Cite record claims and their source document titles. "
-                       "Never name private individuals. If approved records don't answer it, say so."),
-        mcp_servers={"ledger": sdk_server()},
-        allowed_tools=["mcp__ledger__get_approved_records", "mcp__ledger__get_taxonomy", "ToolSearch"],
-        tools=["ToolSearch"], permission_mode="dontAsk", setting_sources=[], model="sonnet", max_turns=6)
-    out = []
-    async for m in query(prompt=f"project_id={pid}. Question: {qtext}", options=opts):
-        if isinstance(m, AssistantMessage):
-            out += [b.text for b in m.content if isinstance(b, TextBlock)]
-    return out[-1] if out else "(no answer)"
+def ask_claude(qtext: str) -> str:
+    import anthropic
+
+    from core.mcp_server import TOOLS
+
+    tools = [{"name": n, "description": TOOLS[n][0], "input_schema": TOOLS[n][1]} for n in READ_ONLY_TOOLS]
+    client = anthropic.Anthropic()
+    messages = [{"role": "user", "content": f"project_id={pid}. Question: {qtext}"}]
+    for _ in range(8):
+        resp = client.beta.messages.create(
+            model=MODEL, max_tokens=16000, system=SYSTEM, tools=tools, messages=messages,
+            output_config={"effort": "medium"},
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        if resp.stop_reason == "refusal":
+            return "(Claude declined to answer this question.)"
+        messages.append({"role": "assistant", "content": resp.content})
+        calls = [b for b in resp.content if b.type == "tool_use"]
+        if resp.stop_reason != "tool_use" or not calls:
+            return "\n\n".join(b.text for b in resp.content if b.type == "text") or "(no answer)"
+        results = []
+        for c in calls:
+            if c.name not in READ_ONLY_TOOLS:  # defence in depth: only read-only tools ever run
+                results.append({"type": "tool_result", "tool_use_id": c.id, "is_error": True,
+                                "content": "tool not available"})
+                continue
+            args = dict(c.input)
+            if c.name == "get_approved_records":
+                args["project_id"] = pid  # pin to the project selected in the app
+            try:
+                out = json.dumps(TOOLS[c.name][2](args), default=str)
+                results.append({"type": "tool_result", "tool_use_id": c.id, "content": out})
+            except Exception as e:  # noqa: BLE001
+                results.append({"type": "tool_result", "tool_use_id": c.id, "is_error": True,
+                                "content": f"{type(e).__name__}: {e}"})
+        messages.append({"role": "user", "content": results})
+    return "(stopped after too many tool calls)"
 
 
 if question:
@@ -69,6 +96,6 @@ if question:
         st.write(question)
     with st.chat_message("assistant"), st.spinner("Reading approved records…"):
         try:
-            st.markdown(ask_genie(question) if space else asyncio.run(_ask_claude(question)))
+            st.markdown(ask_genie(question) if space else ask_claude(question))
         except Exception as e:  # noqa: BLE001
             st.error(f"{type(e).__name__}: {e}")
