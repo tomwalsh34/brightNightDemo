@@ -9,3 +9,4 @@ httpx>=0.27
 beautifulsoup4>=4.12
 databricks-sdk>=0.40
 databricks-sql-connector>=3.4
+anthropic>=0.70

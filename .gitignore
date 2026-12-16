@@ -8,3 +8,4 @@ logs/
 .databricks/
 .pytest_cache/
 .claude/settings.local.json
+pipelines/.DS_Store
