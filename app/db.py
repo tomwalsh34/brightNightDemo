@@ -97,7 +97,7 @@ def highlight(text: str, start: int | None, end: int | None, ctx: int = 600) -> 
 CSS = """
 <style>
 .evidence {white-space: pre-wrap; font-family: ui-serif, Georgia, serif; font-size: 0.92rem; line-height: 1.5;
-           background: #fafaf7; border: 1px solid #e5e5e0; border-radius: 8px; padding: 14px; max-height: 420px;
+           color: #222; background: #fafaf7; border: 1px solid #e5e5e0; border-radius: 8px; padding: 14px; max-height: 420px;
            overflow-y: auto;}
 .evidence mark {background: #ffe58a; padding: 1px 2px; border-radius: 3px;}
 .offsets {color: #888; font-size: 0.75rem; margin-top: 4px;}
@@ -115,6 +115,16 @@ def header(title: str, subtitle: str = "") -> None:
     st.title(title)
     if subtitle:
         st.caption(subtitle)
+
+
+def blank(v) -> bool:
+    """True for None, NaN, empty strings and a literal 'None' (as some backends return)."""
+    return v is None or (isinstance(v, float) and v != v) or str(v).strip() in ("", "None", "nan", "NaT")
+
+
+def page_no(v) -> str:
+    """Page number as an integer label ('18', not '18.0'); '–' when unknown."""
+    return "–" if blank(v) else str(int(float(v)))
 
 
 def pill(text: str, cls: str = "") -> str:
