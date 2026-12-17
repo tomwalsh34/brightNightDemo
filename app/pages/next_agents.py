@@ -27,7 +27,7 @@ def detail(name: str, p: dict) -> str:
 
 
 for col, (name, status, cls, title) in zip(st.columns(len(PIPELINES)), PIPELINES):
-    p, tx = config.pipeline(name), config.taxonomy(name)
+    p = config.pipeline(name)
     with col.container(border=True):
         st.markdown(pill(status, cls), unsafe_allow_html=True)
         st.markdown(f"#### {title}")
@@ -35,9 +35,6 @@ for col, (name, status, cls, title) in zip(st.columns(len(PIPELINES)), PIPELINES
         st.markdown("**Record types:** " + ", ".join(f"`{r}`" for r in p.get("record_types", [])))
         st.markdown("**Agents:** " + " → ".join(p.get("agents", [])))
         st.markdown(detail(name, p))
-        themes = tx.get("themes", {})
-        st.markdown(f"**Taxonomy:** {len(themes)} themes")
-        st.caption(" · ".join(themes))
         with st.expander("pipeline.yaml"):
             st.code((ROOT / "pipelines" / name / "pipeline.yaml").read_text(encoding="utf-8"), language="yaml")
 

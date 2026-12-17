@@ -10,8 +10,10 @@ import streamlit as st
 
 st.set_page_config(page_title="Community Objection Ledger", page_icon="⚖️", layout="wide")
 
-# Hidden for the demo so the app matches the proposal slides: pages/graph.py (Knowledge graph) and
-# pages/portfolio.py (Portfolio). The code is kept; add an st.Page line below to bring one back.
+# Hidden for the demo so the app matches the proposal slides: pages/graph.py (Knowledge graph),
+# pages/portfolio.py (Portfolio), pages/outcomes.py (Permitting outcomes), pages/quality.py
+# (Quality & eval) and pages/runs.py (Agent runs & timeline). The code is kept; add an st.Page line
+# below to bring one back.
 pages = {
     "Work": [
         st.Page("pages/review_queue.py", title="Review queue", icon="✅", default=True),
@@ -19,12 +21,10 @@ pages = {
         st.Page("pages/commitments.py", title="Commitments", icon="🤝"),
     ],
     "Insight": [
-        st.Page("pages/outcomes.py", title="Permitting outcomes", icon="📅"),
         st.Page("pages/ask.py", title="Ask (read-only)", icon="💬"),
     ],
     "Pattern": [
         st.Page("pages/next_agents.py", title="Next agents", icon="🧩"),
-        st.Page("pages/runs.py", title="Agent runs & timeline", icon="⚙️"),
     ],
 }
 nav = st.navigation(pages)
