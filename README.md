@@ -79,12 +79,15 @@ config. A run refuses to start unless the Databricks backend is configured.
 |---|---|---|
 | Review queue | Permitting, community relations | Record next to its source with the quote highlighted, gate checklist, judge rationale, Approve / Reject / Edit |
 | Objection ledger | Development leads | Approved objections by theme, stakeholder type and source |
-| Commitments | Community relations | BrightNight commitments and the objections each one addresses |
-| Permitting outcomes | Permitting | Milestones (baseline vs. actual), requirements and conditions linked to themes, theme scorecard |
-| Knowledge graph | Everyone | Interactive graph of approved records |
-| Portfolio | Executives | Rollup across projects: top themes, open objections, schedule slip |
-| Ask (read-only) | Everyone | Questions over approved records only (Genie or Claude) |
+| Commitments (read-only) | Community relations | BrightNight commitments and the objections each one addresses |
+| Permitting outcomes | Permitting | Milestones (baseline vs. actual), requirements and conditions linked to themes |
+| Ask (read-only) | Everyone | Questions over approved records only, answered by Claude |
+| Next agents | Everyone | The pilot and the two stubbed pipelines side by side, with their configs |
 | Agent runs & timeline | Admins | Every run, document and brief |
+
+The app is a demo mockup of the pattern, and a sidebar banner says so on every page. The Knowledge
+graph (`app/pages/graph.py`), Portfolio (`app/pages/portfolio.py`) and the theme scorecard are
+hidden from the navigation for the demo. Their code and data are still there.
 
 ## Built to be reused
 Pipelines are config files (`pipelines/<name>/pipeline.yaml`). The tools, record envelope, gates,

@@ -2,13 +2,14 @@
 import math
 
 import streamlit as st
-from db import can_review, header, highlight, pill, project_picker, q, reviewer, store, tax, write_store
+from db import blank, can_review, header, page_no, highlight, pill, project_picker, q, reviewer, store, tax, write_store
 
 from core.ledger import review
+from core.schema import BLOCKING_GATES
 
 header("Review queue",
        "Agents propose. Deterministic gates and an LLM judge rank. A person approves. "
-       "Only approved records reach the ledger, the graph, scores, Genie and agents.")
+       "Only approved records reach the ledger, Ask and other agents.")
 
 pid = project_picker("rq_project")
 tx = tax()
@@ -55,7 +56,13 @@ else:
 left, right = st.columns([5, 7], gap="large")
 with left:
     view = df[["record_type", "theme", "stance", "claim", "judge_score", "judge_verdict", "gates_passed", "status"]].copy()
-    view["gates_passed"] = view["gates_passed"].map({1: "✅", 0: "⛔"})
+    blocked = q("SELECT DISTINCT record_id FROM {ledger.gate_results} WHERE passed = 0 AND gate IN ("
+                + ", ".join(f"'{g}'" for g in BLOCKING_GATES) + ")")
+    blocked_ids = set(blocked["record_id"]) if not blocked.empty else set()
+    # ✅ all gates passed · ⛔ a blocking gate failed (cannot be approved) · ⚠️ only an advisory gate failed
+    view["gates_passed"] = [("✅" if int(gp) == 1 else "⛔" if rid in blocked_ids else "⚠️")
+                            for gp, rid in zip(df["gates_passed"], df["record_id"])]
+    view["stance"] = view["stance"].map(lambda s: "" if blank(s) else s)  # commitments/outcomes have no stance
     sel = st.dataframe(view, hide_index=True, use_container_width=True, height=620, on_select="rerun",
                        selection_mode="single-row",
                        column_config={"claim": st.column_config.TextColumn(width="large"),
@@ -68,7 +75,7 @@ rec = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in df
 
 with right:
     st.markdown(
-        pill(rec["record_type"]) + pill(rec["theme"]) + (pill(rec["stance"]) if rec.get("stance") else "")
+        pill(rec["record_type"]) + pill(rec["theme"]) + ("" if blank(rec.get("stance")) else pill(rec["stance"]))
         + pill(rec.get("stakeholder_type") or "unknown")
         + (pill("attributed: " + rec["attributed_to"]) if rec.get("attributed_to") else "")
         + pill(rec["status"], {"approved": "rag-green", "rejected": "rag-red"}.get(rec["status"], "rag-amber")),
@@ -76,7 +83,7 @@ with right:
     if rec.get("source_type") == "owned_channel":
         st.markdown("<div class='synthetic'>Synthetic demo data (mock owned-channel file)</div>", unsafe_allow_html=True)
     st.subheader(rec["claim"])
-    st.caption(f"Source: [{rec['doc_title']}]({rec['doc_url']}) · page {rec.get('page_no') or '–'} · "
+    st.caption(f"Source: [{rec['doc_title']}]({rec['doc_url']}) · page {page_no(rec.get('page_no'))} · "
                f"{rec.get('source_type')} · {rec.get('published_at') or 'undated'} · record `{rec['record_id']}`")
 
     tab_ev, tab_gates, tab_judge, tab_hist = st.tabs(["Evidence", "Gates", "Judge", "History"])
@@ -90,7 +97,8 @@ with right:
     with tab_gates:
         g = q("SELECT gate, passed, detail FROM {ledger.gate_results} WHERE record_id = :r", {"r": rec["record_id"]})
         for _, r in g.iterrows():
-            st.markdown(f"{'✅' if r['passed'] else '⛔'} **{r['gate']}** <span style='color:#888'>{r['detail'] or ''}"
+            icon = "✅" if r["passed"] else "⛔" if r["gate"] in BLOCKING_GATES else "⚠️"
+            st.markdown(f"{icon} **{r['gate']}** <span style='color:#888'>{r['detail'] or ''}"
                         f"</span>", unsafe_allow_html=True)
     with tab_judge:
         if rec.get("judge_verdict"):
@@ -103,7 +111,10 @@ with right:
     with tab_hist:
         h = q("SELECT ts, action, reviewer, note, before_json, after_json FROM {ledger.reviews} WHERE record_id = :r "
               "ORDER BY ts DESC", {"r": rec["record_id"]})
-        st.dataframe(h, hide_index=True, use_container_width=True) if not h.empty else st.write("No reviews yet.")
+        if h.empty:
+            st.write("No reviews yet.")
+        else:
+            st.dataframe(h, hide_index=True, use_container_width=True)
 
     st.divider()
     evidence_ok = int(rec.get("evidence_verified") or 0) == 1
@@ -133,6 +144,9 @@ with right:
         b3.markdown("⛔ **Blocking gate failed.** Fix it with an edit below, or reject.")
     elif not may_review:
         b3.markdown(f"🔒 {why_not}")
+    elif int(rec.get("gates_passed") or 0) == 0:
+        b3.markdown("⚠️ **Advisory gate failed** (see Gates). It flags the record for a closer look but does "
+                    "not block approval.")
 
     with st.expander("Edit interpretation (evidence is immutable)"):
         themes = list(tx["themes"])
