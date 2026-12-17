@@ -22,9 +22,9 @@ if not space and not os.environ.get("ANTHROPIC_API_KEY"):
     st.stop()
 st.caption(f"Engine: {'Databricks Genie space ' + space if space else 'Claude ' + MODEL + ' (read-only tools)'}")
 
-examples = ["What are the top three community concerns and are any reflected in agency requirements?",
-            "Which objections about wildfire have a developer commitment addressing them?",
-            "What has the county said about water use?"]
+examples = ["Which top concerns has the county turned into conditions?",
+            "Which wildfire concerns does a developer commitment address?",
+            "Which community concerns have no developer commitment yet?"]
 cols = st.columns(len(examples))
 for c, e in zip(cols, examples):
     if c.button(e, use_container_width=True):
